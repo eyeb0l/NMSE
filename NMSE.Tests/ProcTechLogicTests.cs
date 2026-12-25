@@ -55,6 +55,33 @@ public class ProcTechLogicTests
     }
 
     [Fact]
+    public void ComputeIndices_MatchesRobotSeed()
+    {
+        var indices = ProcTechLogic.ComputeIndices(11628);
+
+        Assert.Equal(18, indices.Adj20);
+        Assert.Equal(15, indices.Noun34);
+    }
+
+    [Fact]
+    public void GenerateTechName_MatchesRobotName()
+    {
+        var langDir = FindGameLangDir();
+        if (langDir == null) return;
+        ProcTechLogic.SetLanguageDirectory(langDir);
+
+        var tech = new GameItem
+        {
+            Id = "UP_RBSUIT",
+            NameLocStr = "UP_RBSUIT",
+            Quality = "Robot",
+            IsProcedural = true
+        };
+
+        Assert.Equal("Repurposed Stasis Tank", ProcTechLogic.GenerateTechName(tech, "11628", null));
+    }
+
+    [Fact]
     public void GeneratePackName_AppendsPackageSuffix()
     {
         var langDir = FindGameLangDir();
@@ -382,6 +409,32 @@ public class ProcTechLogicTests
         Assert.Equal("+8,657%", ProcTechLogic.FormatValue(mineral, mineralBase, baseKnown: true));
     }
 
+    [Fact]
+    public void Roll_RobotQualityMatchesGame()
+    {
+        var jsonDir = FindJsonDir();
+        if (jsonDir == null) return;
+        var database = new GameItemDatabase();
+        database.LoadItemsFromJsonDirectory(jsonDir);
+        var template = database.GetItem("UP_RBSUIT");
+        if (template == null || template.StatLevels.Count == 0) return;
+
+        var rolls = ProcTechLogic.Roll(template, 11628);
+        Assert.Equal(2, rolls.Count);
+        var shield = rolls.Single(r => r.Stat == "Suit_Armour_Shield_Strength");
+        Assert.Equal(0.10688495f, shield.Value, 4);
+        var energy = rolls.Single(r => r.Stat == "Suit_Energy");
+        Assert.Equal(0.16949219f, energy.Value, 4);
+
+        var langDir = FindGameLangDir();
+        if (langDir == null) return;
+        ProcTechLogic.SetLanguageDirectory(langDir);
+        Assert.Equal("Shield Strength: +10%",
+            ProcTechLogic.FormatRollLine(shield, template.BaseStat, null, null));
+        Assert.Equal("Life Support Tanks: +16%",
+            ProcTechLogic.FormatRollLine(energy, template.BaseStat, null, null));
+    }
+
     private static string? FindJsonDir()
     {
         var dir = AppDomain.CurrentDomain.BaseDirectory;
@@ -473,6 +526,21 @@ public class ProcTechLogicTests
     }
 
 
+
+    [Fact]
+    public void BestSeed_MatchesRobotGeneratorRoll()
+    {
+        var jsonDir = FindJsonDir();
+        if (jsonDir == null) return;
+        var database = new GameItemDatabase();
+        database.LoadItemsFromJsonDirectory(jsonDir);
+        var template = database.GetItem("UP_RBSUIT");
+        if (template == null || template.StatLevels.Count == 0) return;
+
+        Assert.True(ProcTechData.TryGetBestSeed("UP_RBSUIT", out uint seed));
+        Assert.Equal(3850u, seed);
+        Assert.Equal(ProcTechLogic.FindBestSeed(template).Seed, seed);
+    }
 
     [Fact]
     public void FixedBonuses_AreParsedFromDatabase()

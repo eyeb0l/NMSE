@@ -92,7 +92,10 @@ public sealed class HotkeysPanel : UserControl
                         HotActionsLogic.GetDisplayName(action, Localisation), action.ParameterKind)).ToList();
                     // An action added by a later game version must survive viewing and saving.
                     if (!choices.Any(choice => choice.Name == current))
-                        choices.Add(new(current, current, HotActionParameterKind.None));
+                    {
+                        var unknown = HotActionsLogic.CreateUnknownAction(current);
+                        choices.Add(new(unknown.Name, $"{UiStrings.Get("common.unknown")} ({unknown.Name})", unknown.ParameterKind));
+                    }
                     _actions[c, s].ItemsSource = choices;
                     _actions[c, s].SelectedItem = choices.First(choice => choice.Name == current);
                     UpdateParameters(c, s);

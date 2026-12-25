@@ -428,6 +428,8 @@ Use the dropdown at the top of the panel to switch between your ships. Each ship
 
 ### Managing Starships
 
+<kbd>New Ship</kbd> fills the first empty slot with an editable shuttle and selects it. If you have no other ships, it becomes your primary ship. The button is disabled when all slots are full.
+
 Set the ship to use old colours via the <kbd>[ ] Use Old Colour</kbd>
 
 Delete a ship with the <kbd>Delete</kbd> button.
@@ -700,6 +702,7 @@ Use <kbd>Export</kbd> to save the selected base to a raw `.nmsbase` file. If the
 Other base actions:
 
 - Reorder the base list with <kbd>Move Up</kbd>, <kbd>Move Down</kbd>, <kbd>To Top</kbd>, <kbd>To Bottom</kbd>, <kbd>A-Z</kbd> and <kbd>Z-A</kbd>
+- Use <kbd>Objects ▲</kbd> or <kbd>Objects ▼</kbd> to sort the full base list by object count. Bases with equal counts keep their relative order.
 - <kbd>Delete Base</kbd> removes the selected base from the save (with a confirmation prompt)
 - <kbd>Summon NPC to Base</kbd> moves the selected NPC worker to the selected base
 - <kbd>Move Base Computer</kbd> moves the base computer to another component's location. It prompts you to select a base component by ID

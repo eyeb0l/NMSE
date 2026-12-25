@@ -103,6 +103,17 @@ public class MetaGameModeTests
 
         var metaInfo = MetaFileWriter.ExtractMetaInfo(save);
         Assert.Equal(6, metaInfo.GameMode);
+        Assert.True(metaInfo.IsExpedition);
+    }
+
+    [Fact]
+    public void ExtractMetaInfo_ExpeditionFlagIsFalseForMainContext()
+    {
+        string json = """{"ActiveContext":"Main","BaseContext":{"GameMode":1},"PlayerStateData":{}}""";
+        var save = JsonObject.Parse(json);
+
+        var metaInfo = MetaFileWriter.ExtractMetaInfo(save);
+        Assert.False(metaInfo.IsExpedition);
     }
 
     [Fact]
@@ -133,10 +144,17 @@ public class MetaGameModeTests
     private const int MetaBaseVersion = 5000; // META_FORMAT_4 (Worlds Part II) so the tag is written
 
     private static (int Preset, string Tag) WriteAndReadMeta(string savePath,
-        int preset, string tag)
+        int preset, string tag, bool isExpedition = false, int gameMode = 0)
     {
         MetaFileWriter.WriteSteamMeta(savePath, [0xAA, 0xBB], 2,
-            new SaveMetaInfo { BaseVersion = MetaBaseVersion, DifficultyPreset = preset, DifficultyPresetTag = tag },
+            new SaveMetaInfo
+            {
+                BaseVersion = MetaBaseVersion,
+                GameMode = gameMode,
+                DifficultyPreset = preset,
+                DifficultyPresetTag = tag,
+                IsExpedition = isExpedition,
+            },
             MetaSlot);
 
         var meta = MetaFileWriter.ReadSteamMeta(savePath, MetaSlot);
@@ -174,6 +192,79 @@ public class MetaGameModeTests
     }
 
     [Fact]
+    public void WriteSteamMeta_PreservesExpeditionTag()
+    {
+        string root = Path.Combine(Path.GetTempPath(), $"nmse_meta_{Guid.NewGuid()}");
+        Directory.CreateDirectory(root);
+        try
+        {
+            string savePath = Path.Combine(root, "save9.hg");
+            File.WriteAllBytes(savePath, [0x01, 0x02, 0x03]);
+
+            WriteAndReadMeta(savePath, 258, "Community Expedition");
+
+            // Expedition save data reports Normal, but the meta's mode tag must survive.
+            var (preset, tag) = WriteAndReadMeta(savePath, 2, "Normal", isExpedition: true);
+
+            Assert.Equal(258, preset);
+            Assert.Equal("Community Expedition", tag);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void WriteSteamMeta_PreservesLockedNormalDifficulty()
+    {
+        string root = Path.Combine(Path.GetTempPath(), $"nmse_meta_{Guid.NewGuid()}");
+        Directory.CreateDirectory(root);
+        try
+        {
+            string savePath = Path.Combine(root, "save2.hg");
+            File.WriteAllBytes(savePath, [0x01, 0x02, 0x03]);
+
+            WriteAndReadMeta(savePath, 2, "Normal", gameMode: 1);
+
+            // A locked Normal save reports Custom in DifficultyState, but its context
+            // mode is unchanged; the existing meta must keep Normal.
+            var (preset, tag) = WriteAndReadMeta(savePath, 1, "Custom", gameMode: 1);
+
+            Assert.Equal(2, preset);
+            Assert.Equal("Normal", tag);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void WriteSteamMeta_PreservesLockedPermadeathDifficulty()
+    {
+        string root = Path.Combine(Path.GetTempPath(), $"nmse_meta_{Guid.NewGuid()}");
+        Directory.CreateDirectory(root);
+        try
+        {
+            string savePath = Path.Combine(root, "save4.hg");
+            File.WriteAllBytes(savePath, [0x01, 0x02, 0x03]);
+
+            WriteAndReadMeta(savePath, 6, "Permadeath", gameMode: 3);
+
+            // Same locked-mode case as Normal; this is the reported Permadeath symptom.
+            var (preset, tag) = WriteAndReadMeta(savePath, 1, "Custom", gameMode: 3);
+
+            Assert.Equal(6, preset);
+            Assert.Equal("Permadeath", tag);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public void WriteSteamMeta_AllowsStandardDifficultyChange()
     {
         string root = Path.Combine(Path.GetTempPath(), $"nmse_meta_{Guid.NewGuid()}");
@@ -183,10 +274,10 @@ public class MetaGameModeTests
             string savePath = Path.Combine(root, "save2.hg");
             File.WriteAllBytes(savePath, [0x01, 0x02, 0x03]);
 
-            WriteAndReadMeta(savePath, 2, "Normal");
+            WriteAndReadMeta(savePath, 2, "Normal", gameMode: 1);
 
-            // Changing a standard preset to Custom must still update the meta.
-            var (preset, tag) = WriteAndReadMeta(savePath, 1, "Custom");
+            // A deliberate switch to Custom changes the context mode as well.
+            var (preset, tag) = WriteAndReadMeta(savePath, 1, "Custom", gameMode: 5);
 
             Assert.Equal(1, preset);
             Assert.Equal("Custom", tag);
@@ -223,10 +314,15 @@ public class MetaGameModeTests
 
     // --- Switch / PS4 manifest difficulty preservation ---
 
-    private static void WriteSwitchManifest(string savePath, int preset)
+    private static void WriteSwitchManifest(string savePath, int preset, int gameMode = 0)
     {
         MetaFileWriter.WriteSwitchMeta(savePath, 1000,
-            new SaveMetaInfo { BaseVersion = MetaBaseVersion, DifficultyPreset = preset },
+            new SaveMetaInfo
+            {
+                BaseVersion = MetaBaseVersion,
+                GameMode = gameMode,
+                DifficultyPreset = preset,
+            },
             9);
     }
 
@@ -238,10 +334,18 @@ public class MetaGameModeTests
         return BitConverter.ToInt32(bytes, 296);
     }
 
-    private static void WritePs4Manifest(string savePath, int preset, string tag)
+    private static void WritePs4Manifest(string savePath, int preset, string tag,
+        bool isExpedition = false, int gameMode = 0)
     {
         MetaFileWriter.WritePlaystationStreamingMeta(savePath, 1000,
-            new SaveMetaInfo { BaseVersion = MetaBaseVersion, DifficultyPreset = preset, DifficultyPresetTag = tag },
+            new SaveMetaInfo
+            {
+                BaseVersion = MetaBaseVersion,
+                GameMode = gameMode,
+                DifficultyPreset = preset,
+                DifficultyPresetTag = tag,
+                IsExpedition = isExpedition,
+            },
             9);
     }
 
@@ -280,6 +384,29 @@ public class MetaGameModeTests
     }
 
     [Fact]
+    public void WriteSwitchMeta_PreservesLockedPermadeathPreset()
+    {
+        string root = Path.Combine(Path.GetTempPath(), $"nmse_meta_{Guid.NewGuid()}");
+        Directory.CreateDirectory(root);
+        try
+        {
+            string savePath = Path.Combine(root, "savedata09.hg");
+            File.WriteAllBytes(savePath, [0x01, 0x02, 0x03]);
+
+            WriteSwitchManifest(savePath, 6, gameMode: 3);
+
+            // Same locked-mode case; the context mode is unchanged.
+            WriteSwitchManifest(savePath, 1, gameMode: 3);
+
+            Assert.Equal(6, ReadSwitchManifestPreset(savePath));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public void WritePlaystationStreamingMeta_PreservesNonStandardDifficultyTag()
     {
         string root = Path.Combine(Path.GetTempPath(), $"nmse_meta_{Guid.NewGuid()}");
@@ -305,6 +432,56 @@ public class MetaGameModeTests
     }
 
     [Fact]
+    public void WritePlaystationStreamingMeta_PreservesLockedPermadeathTag()
+    {
+        string root = Path.Combine(Path.GetTempPath(), $"nmse_meta_{Guid.NewGuid()}");
+        Directory.CreateDirectory(root);
+        try
+        {
+            string savePath = Path.Combine(root, "savedata09.hg");
+            File.WriteAllBytes(savePath, [0x01, 0x02, 0x03]);
+
+            WritePs4Manifest(savePath, 6, "Permadeath", gameMode: 3);
+
+            // Same locked-mode case; the context mode is unchanged.
+            WritePs4Manifest(savePath, 1, "Custom", gameMode: 3);
+
+            var (preset, tag) = ReadPs4Manifest(savePath);
+            Assert.Equal(6, preset);
+            Assert.Equal("Permadeath", tag);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void WritePlaystationStreamingMeta_PreservesExpeditionTag()
+    {
+        string root = Path.Combine(Path.GetTempPath(), $"nmse_meta_{Guid.NewGuid()}");
+        Directory.CreateDirectory(root);
+        try
+        {
+            string savePath = Path.Combine(root, "savedata09.hg");
+            File.WriteAllBytes(savePath, [0x01, 0x02, 0x03]);
+
+            WritePs4Manifest(savePath, 258, "Community Expedition");
+
+            // Expedition save data reports Normal, but the manifest's mode tag must survive.
+            WritePs4Manifest(savePath, 2, "Normal", isExpedition: true);
+
+            var (preset, tag) = ReadPs4Manifest(savePath);
+            Assert.Equal(258, preset);
+            Assert.Equal("Community Expedition", tag);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public void WritePlaystationStreamingMeta_AllowsStandardDifficultyChange()
     {
         string root = Path.Combine(Path.GetTempPath(), $"nmse_meta_{Guid.NewGuid()}");
@@ -314,10 +491,10 @@ public class MetaGameModeTests
             string savePath = Path.Combine(root, "savedata09.hg");
             File.WriteAllBytes(savePath, [0x01, 0x02, 0x03]);
 
-            WritePs4Manifest(savePath, 2, "Normal");
+            WritePs4Manifest(savePath, 2, "Normal", gameMode: 1);
 
-            // Changing a standard preset to Custom must still update the manifest.
-            WritePs4Manifest(savePath, 1, "Custom");
+            // A deliberate switch to Custom changes the context mode as well.
+            WritePs4Manifest(savePath, 1, "Custom", gameMode: 5);
 
             var (preset, tag) = ReadPs4Manifest(savePath);
             Assert.Equal(1, preset);

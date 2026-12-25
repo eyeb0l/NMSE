@@ -201,8 +201,8 @@ public sealed partial class CataloguePanel
             if (counts != null && index < counts.Length && int.TryParse(row.Count, NumberStyles.Integer, CultureInfo.InvariantCulture, out int count))
                 counts.Set(index, count);
             if (largest != null && index < largest.Length && row.LargestCatch != row.OriginalLargestCatch &&
-                double.TryParse(row.LargestCatch, NumberStyles.Float, CultureInfo.InvariantCulture, out double value))
-                largest.Set(index, new RawDouble(value, row.LargestCatch));
+                NumericParseHelper.TryParseJsonNumber(row.LargestCatch, out double value, out string jsonText))
+                largest.Set(index, new RawDouble(value, jsonText));
         }
     }
 

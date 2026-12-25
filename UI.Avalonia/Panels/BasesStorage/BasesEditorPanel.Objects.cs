@@ -21,9 +21,9 @@ public sealed partial class BasesEditorPanel
     private readonly Dictionary<string, TextBlock> _advancedLabels = [];
     private readonly Dictionary<string, TextBlock> _objectLabels = [];
 
-    private readonly InvariantNumericTextBox _originalBaseVersion = new() { Minimum = 0 };
-    private readonly InvariantNumericTextBox _baseUserData = new();
-    private readonly InvariantNumericTextBox _lastUpdateTimestamp = new();
+    private readonly InvariantNumericTextBox _originalBaseVersion = new() { Minimum = 0, PreserveIntegerText = true };
+    private readonly InvariantNumericTextBox _baseUserData = new() { PreserveIntegerText = true };
+    private readonly InvariantNumericTextBox _lastUpdateTimestamp = new() { PreserveIntegerText = true };
     private readonly TextBox _rid = new();
     private readonly TextBox _autoPower = new();
     private readonly InvariantNumericTextBox[] _screenshotAt = NewVector();
@@ -50,9 +50,9 @@ public sealed partial class BasesEditorPanel
     private readonly ListBox _freighterRoomList = new() { MinHeight = 110, MaxHeight = 180 };
     private readonly TextBlock _objectsHeader = new() { FontSize = 16, FontWeight = FontWeight.SemiBold };
 
-    private readonly InvariantNumericTextBox _objectTimestamp = new();
+    private readonly InvariantNumericTextBox _objectTimestamp = new() { PreserveIntegerText = true };
     private readonly TextBox _objectId = new();
-    private readonly InvariantNumericTextBox _objectUserData = new();
+    private readonly InvariantNumericTextBox _objectUserData = new() { PreserveIntegerText = true };
     private readonly InvariantNumericTextBox[] _objectPosition = NewVector();
     private readonly InvariantNumericTextBox[] _objectUp = NewVector();
     private readonly InvariantNumericTextBox[] _objectAt = NewVector();

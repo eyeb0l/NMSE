@@ -139,6 +139,7 @@ public sealed class InvariantNumericTextBox : UserControl
 
     public string DisplayText => _textBox.Text ?? string.Empty;
     public bool UserModified { get; private set; }
+    public bool PreserveIntegerText { get; init; }
 
     /// <summary>Raised only for committed user edits and spinner/wheel/keyboard steps.</summary>
     public event EventHandler? NumericValueChanged;
@@ -162,13 +163,14 @@ public sealed class InvariantNumericTextBox : UserControl
             return false;
         }
 
-        if (!NumericParseHelper.TryParseDouble(input, out double parsed))
+        if (!NumericParseHelper.TryParseJsonNumber(input, out double parsed, out string jsonText))
             return false;
 
-        const NumberStyles styles = NumberStyles.Float | NumberStyles.AllowThousands;
-        bool alreadyInvariant = double.TryParse(input, styles, CultureInfo.InvariantCulture, out _);
-        string display = alreadyInvariant ? input : NumericParseHelper.FormatDouble(parsed);
-        CommitUserValue(parsed, display, !_committedValue.Equals(parsed));
+        // Base metadata also uses this control for integer IDs and timestamps.
+        // Keep valid integers exact even beyond the precision of a double.
+        if (PreserveIntegerText && long.TryParse(input, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long integer))
+            jsonText = integer.ToString(CultureInfo.InvariantCulture);
+        CommitUserValue(parsed, jsonText, !_committedValue.Equals(parsed));
         return true;
     }
 
@@ -199,7 +201,8 @@ public sealed class InvariantNumericTextBox : UserControl
         }
 
         double fallback = Clamp((_committedValue ?? 0d) + (direction * Increment));
-        CommitUserValue(fallback, NumericParseHelper.FormatDouble(fallback), !_committedValue.Equals(fallback));
+        if (double.IsFinite(fallback))
+            CommitUserValue(fallback, NumericParseHelper.FormatDouble(fallback), !_committedValue.Equals(fallback));
     }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)

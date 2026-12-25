@@ -31,19 +31,30 @@ public sealed class ApplicationPaths
     /// <summary>Directory for application log files.</summary>
     public string LogsDirectory { get; }
 
-    public string ConfigurationFilePath => Path.Combine(UserDataDirectory, ConfigFileName);
+    /// <summary>The settings file, optionally redirected by NMSE_CONFIG_PATH.</summary>
+    public string ConfigurationFilePath { get; }
     public string ExportConfigurationFilePath => Path.Combine(UserDataDirectory, ExportConfigFileName);
     public string BackupsDirectory => Path.Combine(UserDataDirectory, "Save Backups");
     public string CrashLogPath => Path.Combine(LogsDirectory, "crash.log");
 
-    private ApplicationPaths(
+    internal ApplicationPaths(
         string applicationDirectory,
         string userDataDirectory,
         string logsDirectory,
-        IEnumerable<string> legacyDataDirectories)
+        IEnumerable<string> legacyDataDirectories,
+        string? configurationFileOverride = null)
     {
         ApplicationDirectory = NormalizeDirectory(applicationDirectory);
         UserDataDirectory = NormalizeDirectory(userDataDirectory);
+        ConfigurationFilePath = Path.Combine(UserDataDirectory, ConfigFileName);
+        if (!string.IsNullOrWhiteSpace(configurationFileOverride))
+        {
+            try { ConfigurationFilePath = Path.GetFullPath(configurationFileOverride.Trim()); }
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+            {
+                // Ignore an invalid launcher override and retain the platform default.
+            }
+        }
         LogsDirectory = NormalizeDirectory(logsDirectory);
         ResourcesDirectory = ResolveResourcesDirectory(ApplicationDirectory);
         _legacyDataDirectories = legacyDataDirectories
@@ -60,6 +71,7 @@ public sealed class ApplicationPaths
     public static ApplicationPaths CreateDefault()
     {
         string appDirectory = AppContext.BaseDirectory;
+        string? configOverride = Environment.GetEnvironmentVariable("NMSE_CONFIG_PATH");
         string homeDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         string applicationData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
 
@@ -75,7 +87,7 @@ public sealed class ApplicationPaths
                     appDirectory,
                     Path.Combine(homeDirectory, ".config", ApplicationName),
                     Path.Combine(applicationData, ApplicationName),
-                ]);
+                ], configOverride);
         }
 
         if (OperatingSystem.IsWindows())
@@ -84,7 +96,7 @@ public sealed class ApplicationPaths
                 appDirectory,
                 appDirectory,
                 appDirectory,
-                [Path.Combine(applicationData, ApplicationName)]);
+                [Path.Combine(applicationData, ApplicationName)], configOverride);
         }
 
         // Follow the common XDG layout on Unix-like desktop systems. The
@@ -98,7 +110,7 @@ public sealed class ApplicationPaths
             appDirectory,
             Path.Combine(configHome, ApplicationName),
             Path.Combine(stateHome, ApplicationName),
-            [appDirectory, Path.Combine(applicationData, ApplicationName)]);
+            [appDirectory, Path.Combine(applicationData, ApplicationName)], configOverride);
     }
 
     /// <summary>
@@ -151,25 +163,24 @@ public sealed class ApplicationPaths
             // Callers retain their existing graceful handling of write errors.
         }
 
-        TryMigrateFile(ConfigFileName);
-        TryMigrateFile(ExportConfigFileName);
+        TryMigrateFile(ConfigFileName, ConfigurationFilePath);
+        TryMigrateFile(ExportConfigFileName, ExportConfigurationFilePath);
     }
 
-    private void TryMigrateFile(string fileName)
+    private void TryMigrateFile(string fileName, string destination)
     {
-        string destination = Path.Combine(UserDataDirectory, fileName);
         if (File.Exists(destination))
             return;
 
-        foreach (string legacyDirectory in _legacyDataDirectories)
+        foreach (string legacyDirectory in _legacyDataDirectories.Prepend(UserDataDirectory))
         {
             string source = Path.Combine(legacyDirectory, fileName);
-            if (!File.Exists(source))
+            if (string.Equals(source, destination, PathComparison) || !File.Exists(source))
                 continue;
 
             try
             {
-                Directory.CreateDirectory(UserDataDirectory);
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
                 File.Copy(source, destination, overwrite: false);
                 return;
             }

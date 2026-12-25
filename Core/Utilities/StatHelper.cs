@@ -88,11 +88,13 @@ internal static class StatHelper
                     // replaced the RawDouble with a plain double).
                     if (existing is double d && d == value)
                         return;
-                    // Store as RawDouble when display text is provided, so that
-                    // the serialiser writes the user's exact text rather than
-                    // reformatting through G17.
-                    if (displayText != null)
-                        entry.Set("Value", new RawDouble(value, displayText));
+                    // Rejected edits can leave stale text beside the last committed value.
+                    // A spinner converts via decimal, which can round to a different
+                    // double than parsing the same digits directly.
+                    if (NumericParseHelper.TryParseJsonNumber(displayText, out double parsed, out string jsonText)
+                        && (parsed == value || (decimal.TryParse(jsonText, NumberStyles.Float,
+                            CultureInfo.InvariantCulture, out decimal stepped) && (double)stepped == value)))
+                        entry.Set("Value", new RawDouble(value, jsonText));
                     else
                         entry.Set("Value", value);
                     return;
