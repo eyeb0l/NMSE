@@ -48,6 +48,7 @@ public sealed partial class StarshipPanel : UserControl, ISaveEditorPanel, IGoTo
     private readonly Button _swap = new();
     private readonly Button _export = new();
     private readonly Button _import = new();
+    private readonly Button _newShip = new() { IsEnabled = false };
     private readonly Button _makePrimary = new();
     private readonly Button _moveArchive = new();
     private readonly Button _importArchive = new();
@@ -120,6 +121,7 @@ public sealed partial class StarshipPanel : UserControl, ISaveEditorPanel, IGoTo
         _swap.Click += async (_, _) => await RunUiOperation(ChooseSwapTargetAsync).ConfigureAwait(true);
         _export.Click += async (_, _) => await RunUiOperation(async () => { await ExportSelectedAsync(); }).ConfigureAwait(true);
         _import.Click += async (_, _) => await RunUiOperation(async () => { await ImportShipAsync(); }).ConfigureAwait(true);
+        _newShip.Click += async (_, _) => await RunUiOperation(() => { AddDefaultShip(); return Task.CompletedTask; });
         _makePrimary.Click += async (_, _) => await RunUiOperation(async () => { await MakeSelectedPrimaryAsync(); }).ConfigureAwait(true);
         _moveArchive.Click += async (_, _) => await RunUiOperation(async () => { await MoveSelectedToArchiveAsync(); }).ConfigureAwait(true);
         _importArchive.Click += async (_, _) => await RunUiOperation(async () => { await ImportFromArchiveAsync(); }).ConfigureAwait(true);
@@ -167,7 +169,6 @@ public sealed partial class StarshipPanel : UserControl, ISaveEditorPanel, IGoTo
             _ships = _playerState?.GetArray("ShipOwnership");
             _primaryShipIndex = TryGetInt(_playerState, "PrimaryShip");
             RefreshShipList(_primaryShipIndex);
-            UpdatePrimaryLabel();
         }
         finally { _loading = false; }
     }
@@ -189,6 +190,7 @@ public sealed partial class StarshipPanel : UserControl, ISaveEditorPanel, IGoTo
         _legacyColours.Content = UiStrings.Get("starship.use_old_colour"); _generateSeed.Content = UiStrings.Get("common.generate");
         _delete.Content = UiStrings.Get("starship.delete"); _copy.Content = UiStrings.Get("common.copy"); _export.Content = UiStrings.Get("starship.export");
         _swap.Content = UiStrings.Get("common.swap");
+        _newShip.Content = UiStrings.Get("starship.new_ship");
         _import.Content = UiStrings.Get("starship.import"); _makePrimary.Content = UiStrings.Get("starship.make_primary");
         _moveArchive.Content = UiStrings.Get("starship.archive_move_btn"); _importArchive.Content = UiStrings.Get("starship.archive_import_btn");
         _snapshot.Content = UiStrings.Get("starship.export_snapshot"); _importSnapshot.Content = UiStrings.Get("starship.import_snapshot"); _optimise.Content = UiStrings.Get("starship.optimise");
@@ -220,6 +222,24 @@ public sealed partial class StarshipPanel : UserControl, ISaveEditorPanel, IGoTo
         StarshipLogic.DeleteShipData(ship); StarshipLogic.SetShipUsesLegacyColours(_playerState, removed, false); StarshipLogic.ResetShipCustomisation(_playerState.GetArray("CharacterCustomisationData"), removed);
         if (_primaryShipIndex == removed) _primaryShipIndex = Math.Max(0, StarshipLogic.FindFirstValidShipIndex(_ships));
         RawNumberGuard.SetInt(_playerState, "PrimaryShip", _primaryShipIndex); RefreshShipList(_primaryShipIndex); RaiseModified(); return true;
+    }
+
+    private void AddDefaultShip()
+    {
+        if (_ships is null || _playerState is null) return;
+        int slot = StarshipLogic.FindEmptySlot(_ships);
+        if (slot < 0) return;
+
+        CommitSelected(_playerState);
+        bool firstShip = StarshipLogic.CountValidShips(_ships) == 0;
+        StarshipLogic.AddDefaultShip(_ships, slot, _playerState);
+        if (firstShip)
+        {
+            _primaryShipIndex = slot;
+            RawNumberGuard.SetInt(_playerState, "PrimaryShip", slot);
+        }
+        RefreshShipList(slot);
+        RaiseModified();
     }
 
     public Task<bool> CopySelectedShipAsync()
@@ -275,6 +295,7 @@ public sealed partial class StarshipPanel : UserControl, ISaveEditorPanel, IGoTo
         if (entries.Count == 0 || empty < 0) return false;
         if (listIndex < 0) listIndex = await SelectArchiveAsync(entries.Select(value => value.DisplayName).ToArray(), UiStrings.Get("starship.archive_import_title"));
         if (listIndex < 0 || listIndex >= entries.Count || !await ConfirmOperationAsync(UiStrings.Get("starship.archive_import_title"), UiStrings.Get("starship.archive_import_confirm"))) return false;
+        CommitSelected(_playerState);
         StarshipLogic.ArchivedShipListItem selected = entries[listIndex]; StarshipLogic.ImportShipFromArchive(archive.GetObject(selected.ArchiveIndex), _ships.GetObject(empty), empty, _playerState.GetArray("CharacterCustomisationData"), _playerState);
         RefreshShipList(empty); RaiseModified(); return true;
     }
@@ -307,6 +328,7 @@ public sealed partial class StarshipPanel : UserControl, ISaveEditorPanel, IGoTo
         if (payload is null) return false;
         int empty = StarshipLogic.FindEmptySlot(_ships); int targetIndex = empty >= 0 ? empty : _selectedShipIndex; if (targetIndex < 0) return false;
         bool overwrite = empty < 0; if (overwrite && IsCorvette(payload.Ship) && targetIndex == _primaryShipIndex) return false; if (overwrite && !await ConfirmOperationAsync(UiStrings.Get("starship.import_overwrite_title"), UiStrings.Get("starship.import_overwrite_confirm"))) return false;
+        if (!overwrite) CommitSelected(_playerState);
         JsonObject target = _ships.GetObject(targetIndex); if (overwrite && IsCorvette(target)) StarshipLogic.InvalidateCorvetteBase(_playerState.GetArray("PersistentPlayerBases"), targetIndex);
         JsonObject imported = payload.Ship.DeepClone(); JsonObject? legacyCcd = imported.GetObject("__ShipCustomisation");
         foreach (string key in imported.Names()) if (key is not "__ShipCustomisation" and not "UsesLegacyColours") target.Set(key, imported.Get(key)); target.Remove("__ShipCustomisation"); target.Remove("UsesLegacyColours");
@@ -351,7 +373,7 @@ public sealed partial class StarshipPanel : UserControl, ISaveEditorPanel, IGoTo
         AddField(fields, _nameLabel, _name, 1, 0); AddField(fields, _typeLabel, _type, 2, 0); AddField(fields, _classLabel, _class, 3, 0);
         var seedArea = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 5, Children = { _seed, _generateSeed } }; Grid.SetColumn(_generateSeed, 1); AddField(fields, _seedLabel, seedArea, 4, 0);
         AddField(fields, _damageLabel, _damage, 1, 2); AddField(fields, _shieldLabel, _shield, 2, 2); AddField(fields, _hyperdriveLabel, _hyperdrive, 3, 2); AddField(fields, _maneuverLabel, _maneuver, 4, 2); fields.Children.Add(_legacyColours); Grid.SetRow(_legacyColours, 5); Grid.SetColumn(_legacyColours, 3);
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 7, Children = { _delete, _copy, _swap, _export, _import, _makePrimary, _corvetteWarning } };
+        var buttons = new WrapPanel { ItemSpacing = 7, LineSpacing = 7, Children = { _delete, _copy, _swap, _export, _import, _newShip, _makePrimary, _corvetteWarning } };
         var upper = new StackPanel { Spacing = 8, Children = { fields, buttons, _corvetteActions } };
         _cargoTab.Content = CargoGrid; _techTab.Content = TechnologyGrid; _inventoryTabs.Items.Add(_cargoTab); _inventoryTabs.Items.Add(_techTab);
         var detailsGrid = new Grid { RowDefinitions = new RowDefinitions("Auto,*"), Children = { upper, _inventoryTabs } }; Grid.SetRow(_inventoryTabs, 1); _detailsTab.Content = detailsGrid;
@@ -398,7 +420,31 @@ public sealed partial class StarshipPanel : UserControl, ISaveEditorPanel, IGoTo
     }
 
     private double CurrentStat(InvariantNumericTextBox field, string key) => field.UserModified ? field.NumericValue ?? 0 : _rawStats?.GetValueOrDefault(key) ?? field.NumericValue ?? 0;
-    private void RefreshShipList(int selectIndex) { _loading = true; try { List<StarshipLogic.ShipListItem> list = _ships is null ? [] : StarshipLogic.BuildShipList(_ships); _selector.ItemsSource = list; StarshipLogic.ShipListItem? selected = list.FirstOrDefault(item => item.DataIndex == selectIndex) ?? list.FirstOrDefault(); _selector.SelectedItem = selected; if (selected is not null) LoadShip(selected.DataIndex); else { _selectedShipIndex = -1; SetEditorEnabled(false); CargoGrid.LoadInventory(null); TechnologyGrid.LoadInventory(null); } } finally { _loading = false; } }
+    private void RefreshShipList(int selectIndex)
+    {
+        // Rebuilding the selector after an import must not commit the old controls over the new ship.
+        bool wasLoading = _loading;
+        _loading = true;
+        try
+        {
+            List<StarshipLogic.ShipListItem> list = _ships is null ? [] : StarshipLogic.BuildShipList(_ships);
+            _selector.ItemsSource = list;
+            var selected = list.FirstOrDefault(item => item.DataIndex == selectIndex) ?? list.FirstOrDefault();
+            _selector.SelectedItem = selected;
+            _newShip.IsEnabled = _ships is not null && StarshipLogic.FindEmptySlot(_ships) >= 0;
+            UpdatePrimaryLabel();
+            if (selected is not null)
+                LoadShip(selected.DataIndex);
+            else
+            {
+                _selectedShipIndex = -1;
+                SetEditorEnabled(false);
+                CargoGrid.LoadInventory(null);
+                TechnologyGrid.LoadInventory(null);
+            }
+        }
+        finally { _loading = wasLoading; }
+    }
     private void RefreshTypeOptions() { StarshipLogic.ShipTypeItem? old = _type.SelectedItem as StarshipLogic.ShipTypeItem; var list = StarshipLogic.GetShipTypeItems().ToList(); if (old?.CustomFilename is not null) list.Add(new StarshipLogic.ShipTypeItem(old.InternalName, UiStrings.Format("starship.type_modified", StarshipLogic.GetLocalisedShipTypeName(old.InternalName)), old.CustomFilename)); _type.ItemsSource = list; if (old is not null) SelectType(old.InternalName, old.CustomFilename); }
     private void SelectType(string name, string? customFilename) { if (_type.ItemsSource is not IEnumerable<StarshipLogic.ShipTypeItem> source) return; if (customFilename is not null && !source.Any(item => item.CustomFilename == customFilename)) { List<StarshipLogic.ShipTypeItem> list = source.ToList(); list.Add(new StarshipLogic.ShipTypeItem(name, UiStrings.Format("starship.type_modified", StarshipLogic.GetLocalisedShipTypeName(name)), customFilename)); _type.ItemsSource = list; source = list; } _type.SelectedItem = source.FirstOrDefault(item => item.InternalName == name && item.CustomFilename == customFilename) ?? source.FirstOrDefault(item => item.InternalName == name); }
     private void OnTypeChanged() { if (_loading || _type.SelectedItem is not StarshipLogic.ShipTypeItem selected) return; string filename = selected.CustomFilename ?? StarshipLogic.LookupFilenameForType(selected.InternalName); CargoGrid.SetInventoryOwnerType(StarshipLogic.GetOwnerTypeForShip(selected.InternalName)); TechnologyGrid.SetInventoryOwnerType(StarshipLogic.GetOwnerTypeForShip(selected.InternalName)); if (_ships is not null && _selectedShipIndex >= 0) _ships.GetObject(_selectedShipIndex).GetObject("Resource")?.Set("Filename", filename); LoadCustomisation(filename, _selectedShipIndex, StarshipLogic.IsCorvette(filename)); RaiseModified(); }

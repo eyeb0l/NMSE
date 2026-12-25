@@ -1,6 +1,36 @@
-## NMSE - No Man's Save Editor v1.5.12
+## NMSE - No Man's Save Editor v1.7.4
 
 ### Changelog
+
+Holiday season! Enjoy the expedition re-runs everyone! 🎄
+
+#### Features:
+
+- Add ability to sort bases in the list by object count (per FR #165).
+- Add ability to fill an empty Starship slot with a new template/sacrificial ship from the editor (per FR #166).
+- Additional localisation corrections from native speakers (per FR #152).
+- Eight new quick-menu actions are available in Hotkeys. Unrecognised actions keep their saved names and parameters.
+- Improvements to Catalogue/Account unlock management (per Discord).
+
+#### Bug Fixes:
+
+- Fix for filtering of some Tech items (per Issue #144).
+- Fix for Dark theme milestone panel display (per Issue #154).
+- Starship actions wrap to fit narrower windows.
+- Fix for base terrain export validation (per Issue #155).
+- Fix for edge case ship import issue (per Discord).
+- Fix for Expedition tag in metadata under some conditions (per Issue #162).
+- Fix for numeric validation for some input fields (per Issue #162).
+- Fix for mode changes in metadata under some conditions (per Issue #162).
+- Corrected the names and stats of Robot technology upgrades.
+- Set `NMSE_CONFIG_PATH` to choose a settings file without moving backups or export settings (per Issue #164).
+
+<br />
+
+<details>
+<summary>Previous Changelogs</summary>
+
+### Changelog v1.5.12
 
 Forsaken update? Happy spooky season! 🎃🦇
 
@@ -21,9 +51,6 @@ Forsaken update? Happy spooky season! 🎃🦇
 - Fixes for Catalogue Wonders. (per Issue #137)
 
 <br />
-
-<details>
-<summary>Previous Changelogs</summary>
 
 ### Changelog v1.4.29
 
@@ -743,12 +770,4 @@ Happy travels interlopers! 👨‍🚀
 
 User guides are available from the [repo](https://github.com/vectorcmdr/NMSE/blob/main/docs/user/README.md), or via the [website](https://nmse.vectorcmdr.xyz/).
 
-Download via **Assets** below (Windows (ZIP), Linux (AppImage) and macOS (DMG - requires Wine)).
-
-> Linux and macOS users can also run NMSE manually via Wine - see the [guides](https://github.com/vectorcmdr/NMSE#linux--macos).
-
-> 🛡️ VirusTotal scans for peace of mind are pending [here](#): pending...
-
-<!-- 
-> 🛡️ VirusTotal scans for peace of mind are available [here](https://www.virustotal.com/gui/file/86a36fc8dc34134403b86909814623c14b22d381b9c3bb53bd15806206806298?nocache=1): passing ✔️
- -->
+Choose the native package for your system under **Assets**. Windows uses a ZIP and Linux uses a tar.gz archive. On macOS 14 or later, open the Apple Silicon (arm64) or Intel (x64) DMG and drag **NMSE.app** to Applications.

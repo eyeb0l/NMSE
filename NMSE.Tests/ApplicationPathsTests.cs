@@ -97,6 +97,49 @@ public class ApplicationPathsTests
     }
 
     [Fact]
+    public void ConfigOverride_MigratesOnceAndLeavesOtherDataInApplicationSupport()
+    {
+        using var root = new TemporarySettingsDirectory();
+        string data = Path.Combine(root.FullName, "Library", "Application Support", "NMSE");
+        string target = Path.Combine(root.FullName, "Portable Settings", "MixedCase.conf");
+        var paths = new ApplicationPaths(root.FullName, data, root.FullName, [], target);
+        Directory.CreateDirectory(data);
+        string original = Path.Combine(data, "NMSE.conf");
+        File.WriteAllText(original, """{"Language":"ja-JP"}""");
+
+        var config = new AppConfig();
+        config.Initialize(paths);
+        Assert.Equal("ja-JP", config.Language);
+        Assert.Equal(target, paths.ConfigurationFilePath);
+        Assert.Equal(Path.Combine(data, "export_config.json"), paths.ExportConfigurationFilePath);
+        Assert.Equal(Path.Combine(data, "Save Backups"), paths.BackupsDirectory);
+
+        config.Language = "fr-FR";
+        config.Save();
+        var reloaded = new AppConfig();
+        reloaded.Initialize(paths);
+        Assert.Equal("fr-FR", reloaded.Language);
+        Assert.Equal("""{"Language":"ja-JP"}""", File.ReadAllText(original));
+    }
+
+    [Fact]
+    public void ConfigOverride_UsesNativeSeparatorsAndCreatesMissingParentOnSave()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        using var root = new TemporarySettingsDirectory();
+        string target = Path.Combine(root.FullName, "Profiles", @"Case\Sensitive.conf");
+        var paths = new ApplicationPaths(root.FullName, root.FullName, root.FullName, [], target);
+        var config = new AppConfig();
+        config.Initialize(paths);
+        config.Language = "en-GB";
+        config.Save();
+        Assert.True(File.Exists(target));
+        Assert.False(Directory.Exists(Path.Combine(root.FullName, "Profiles", "Case")));
+        Assert.Equal(Path.Combine(root.FullName, "NMSE.conf"),
+            new ApplicationPaths(root.FullName, root.FullName, root.FullName, [], "\0").ConfigurationFilePath);
+    }
+
+    [Fact]
     public void MacOSSaveDiscovery_ReturnsProfileContainingRootAndNeverSettings()
     {
         string root = CreateTemporaryDirectory();
@@ -140,6 +183,12 @@ public class ApplicationPathsTests
         Assert.Equal(
             Path.Combine(home, "Library", "Application Support", "HelloGames", "NMS", "SETTINGS", "GcUserSettingsData.mxml"),
             MxmlRewardEditor.GetMacOsUserSettingsPath(home));
+    }
+
+    private sealed class TemporarySettingsDirectory : IDisposable
+    {
+        public string FullName { get; } = CreateTemporaryDirectory();
+        public void Dispose() => Directory.Delete(FullName, recursive: true);
     }
 
     private static string CreateTemporaryDirectory()

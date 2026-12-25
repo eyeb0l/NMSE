@@ -203,6 +203,7 @@ internal static class ProcTechLogic
         "Legendary" => 3,
         "Illegal" => 4,
         "Sentinel" => 5,
+        "Robot" => 6,
         _ => 0
     };
 
@@ -641,6 +642,16 @@ internal static class ProcTechLogic
         var indices = ComputeIndices(seed);
         string prefix = tech.NameLocStr;
 
+        if (string.Equals(tech.Quality, "Robot", StringComparison.OrdinalIgnoreCase))
+        {
+            string? adj = Lookup(service, string.Format(CultureInfo.InvariantCulture,
+                "UP_TECH_ROBO_ADJ_{0}", indices.Adj20));
+            string? noun = Lookup(service, string.Format(CultureInfo.InvariantCulture,
+                "UP_TECH_ROBO_NOUN_{0}", indices.Noun34));
+            return Format(Lookup(service, "UP_NAME_FORMAT"), adj, noun,
+                ("%ADJECTIVE%", "%COMPONENT%"));
+        }
+
         if (string.Equals(tech.Quality, "Sentinel", StringComparison.OrdinalIgnoreCase))
         {
             string? adj = Lookup(service, string.Format(CultureInfo.InvariantCulture, "UP_TECH_SENT_ADJ_{0}", indices.Adj20));
@@ -760,7 +771,7 @@ internal static class ProcTechLogic
     }
 
     /// <summary>Word indices derived from a technology seed, in generation order.</summary>
-    internal readonly record struct ProcNameIndices(int Comp, int Adj20, int Noun20, int Adj5, int IllegalAdj);
+    internal readonly record struct ProcNameIndices(int Comp, int Adj20, int Noun20, int Noun34, int Adj5, int IllegalAdj);
 
     /// <summary>
     /// Replicates the seed mixing of the generator followed by its name PRNG to derive the
@@ -796,8 +807,9 @@ internal static class ProcTechLogic
         int adj5 = Index(state, 5);
         state = PRNG.Next(state);
         int noun20 = Index(state, 20);
+        int noun34 = Index(state, 34);
         int illegalAdj = Index(state, 15);
-        return new ProcNameIndices(comp, adj20, noun20, adj5, illegalAdj);
+        return new ProcNameIndices(comp, adj20, noun20, noun34, adj5, illegalAdj);
     }
 
     /// <summary>Maps the PRNG state to a 1-based word index for a list of the given size.</summary>

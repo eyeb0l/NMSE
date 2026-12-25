@@ -55,6 +55,8 @@ public sealed partial class BasesEditorPanel : UserControl, ISaveEditorPanel, IG
     private readonly Button _bottom = new();
     private readonly Button _sortAsc = new();
     private readonly Button _sortDesc = new();
+    private readonly Button _sortObjectsAsc = new();
+    private readonly Button _sortObjectsDesc = new();
     private readonly Button _clearTerrain = new();
     private readonly Button _clearAllTerrain = new();
     private readonly Button _clearOutsideBases = new();
@@ -78,7 +80,7 @@ public sealed partial class BasesEditorPanel : UserControl, ISaveEditorPanel, IG
         _baseList.ItemTemplate = new FuncDataTemplate<BaseListItem>((item, _) => new StackPanel { Spacing = 2, Children =
         {
             new TextBlock { Text = item?.ToString(), TextTrimming = TextTrimming.CharacterEllipsis },
-            new TextBlock { Text = item == null ? "" : $"{BaseKindLabel(BaseListLogic.Classify(item.Data))} · {UiStrings.Get("base.col_objects")}: {item.Data.GetArray("Objects")?.Length ?? 0} · v{BaseListLogic.GetVersion(item.Data)}", Opacity = 0.65 }
+            new TextBlock { Text = item == null ? "" : $"{BaseKindLabel(BaseListLogic.Classify(item.Data))} · {UiStrings.Get("base.col_objects")}: {BaseListLogic.GetObjectCount(item.Data)} · v{BaseListLogic.GetVersion(item.Data)}", Opacity = 0.65 }
         }});
         _baseList.SelectionChanged += (_, _) => { if (!_loading) LoadSelectedBase(); };
         _showHiddenBases.IsChecked = AppConfig.Instance.BaseListShowHidden;
@@ -100,6 +102,8 @@ public sealed partial class BasesEditorPanel : UserControl, ISaveEditorPanel, IG
         _moveComputer.Click += async (_, _) => await MoveBaseComputerAsync(); _delete.Click += async (_, _) => await DeleteBaseAsync();
         _top.Click += (_, _) => MoveSelected(int.MinValue); _up.Click += (_, _) => MoveSelected(-1); _down.Click += (_, _) => MoveSelected(1); _bottom.Click += (_, _) => MoveSelected(int.MaxValue);
         _sortAsc.Click += (_, _) => SortBases(true); _sortDesc.Click += (_, _) => SortBases(false);
+        _sortObjectsAsc.Click += (_, _) => SortBases(true, byObjectCount: true);
+        _sortObjectsDesc.Click += (_, _) => SortBases(false, byObjectCount: true);
         _clearTerrain.Click += async (_, _) => await ClearTerrainAsync(0); _clearAllTerrain.Click += async (_, _) => await ClearTerrainAsync(1); _clearOutsideBases.Click += async (_, _) => await ClearTerrainAsync(2);
 
         var form = BaseUi.FormGrid(); int row = 0;
@@ -124,7 +128,7 @@ public sealed partial class BasesEditorPanel : UserControl, ISaveEditorPanel, IG
         var left = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,*,Auto") };
         _baseListTitle = new TextBlock { FontSize = 16, FontWeight = FontWeight.SemiBold }; left.Children.Add(_baseListTitle); var filters = new StackPanel { Spacing = 4, Children = { _baseFilter, _showHiddenBases } };
         Grid.SetRow(filters, 1); left.Children.Add(filters); Grid.SetRow(_baseList, 2); left.Children.Add(_baseList);
-        var reorder = new WrapPanel { Children = { _top, _up, _down, _bottom, _sortAsc, _sortDesc } }; Grid.SetRow(reorder, 3); left.Children.Add(reorder);
+        var reorder = new WrapPanel { Children = { _top, _up, _down, _bottom, _sortAsc, _sortDesc, _sortObjectsAsc, _sortObjectsDesc } }; Grid.SetRow(reorder, 3); left.Children.Add(reorder);
         var nav = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, Children =
         {
             BaseUi.JsonButton(() => { if (SelectedBase is { } item) RequestGoTo($"PlayerStateData.PersistentPlayerBases[{item.DataIndex}]"); }),
@@ -247,13 +251,18 @@ public sealed partial class BasesEditorPanel : UserControl, ISaveEditorPanel, IG
         RebuildBaseItems(moved); RaiseModified();
     }
 
-    private void SortBases(bool ascending)
+    private void SortBases(bool ascending, bool byObjectCount = false)
     {
-        if (_playerState?.GetArray("PersistentPlayerBases") is not { } bases) return;
-        JsonObject? selected = SelectedBase?.Data;
-        BaseListLogic.SortByName(_playerState, bases, !ascending);
-        int index = Enumerable.Range(0, bases.Length).FirstOrDefault(i => ReferenceEquals(bases.Get(i), selected), -1);
-        RebuildBaseItems([index]); RaiseModified();
+        if (_playerState?.GetArray("PersistentPlayerBases") is not { Length: >= 2 } bases) return;
+        var selected = _baseList.SelectedItems!.OfType<BaseListItem>()
+            .Select(item => item.Data).ToHashSet(ReferenceEqualityComparer.Instance);
+        if (byObjectCount)
+            BaseListLogic.SortByObjectCount(bases, descending: !ascending);
+        else
+            BaseListLogic.SortByName(_playerState, bases, descending: !ascending);
+
+        RebuildBaseItems(Enumerable.Range(0, bases.Length).Where(i => selected.Contains(bases.Get(i))).ToArray());
+        RaiseModified();
     }
 
     private async Task DeleteBaseAsync()
@@ -358,7 +367,8 @@ public sealed partial class BasesEditorPanel : UserControl, ISaveEditorPanel, IG
         _import.IsEnabled = _playerState != null;
         _clearTerrain.IsEnabled = hasBase && !isFreighter;
         _moveComputer.IsEnabled = hasBase && !isFreighter && _objectList.SelectedItem is BaseObjectItem { ObjectId: not "^BASE_FLAG" };
-        List<BaseListItem> ordered = _baseItems.OrderBy(item => item.DataIndex).ToList(); int index = SelectedBase == null ? -1 : ordered.IndexOf(SelectedBase); _top.IsEnabled = _up.IsEnabled = index > 0; _down.IsEnabled = _bottom.IsEnabled = index >= 0 && index < ordered.Count - 1; _sortAsc.IsEnabled = _sortDesc.IsEnabled = ordered.Count > 1;
+        List<BaseListItem> ordered = _baseItems.OrderBy(item => item.DataIndex).ToList(); int index = SelectedBase == null ? -1 : ordered.IndexOf(SelectedBase); _top.IsEnabled = _up.IsEnabled = index > 0; _down.IsEnabled = _bottom.IsEnabled = index >= 0 && index < ordered.Count - 1;
+        _sortAsc.IsEnabled = _sortDesc.IsEnabled = _sortObjectsAsc.IsEnabled = _sortObjectsDesc.IsEnabled = ordered.Count > 1;
         _clearAllTerrain.IsEnabled = _clearOutsideBases.IsEnabled = _playerState != null && !isFreighter;
     }
 
@@ -373,6 +383,8 @@ public sealed partial class BasesEditorPanel : UserControl, ISaveEditorPanel, IG
             _labels[5].Text = UiStrings.Get("base.obj_position"); _labels[6].Text = UiStrings.Get("base.obj_forward"); _labels[7].Text = UiStrings.Get("base.obj_galactic_address"); _labels[11].Text = UiStrings.Get("base.obj_base_version");
             _generateNpcSeed.Content = UiStrings.Get("common.generate"); _summon.Content = UiStrings.Get("base.summon_npc"); _export.Content = UiStrings.Get("base.export"); _import.Content = UiStrings.Get("base.import_new"); _overwrite.Content = UiStrings.Get("base.confirm_import_title");
             _moveComputer.Content = UiStrings.Get("base.move_basecomp"); _delete.Content = UiStrings.Get("base.delete_base"); _top.Content = UiStrings.Get("base.move_base_to_top"); _up.Content = UiStrings.Get("base.move_base_up"); _down.Content = UiStrings.Get("base.move_base_down"); _bottom.Content = UiStrings.Get("base.move_base_to_bottom");
+            _sortObjectsAsc.Content = UiStrings.Get("base.col_objects") + " ▲";
+            _sortObjectsDesc.Content = UiStrings.Get("base.col_objects") + " ▼";
             _sortAsc.Content = UiStrings.Get("base.sort_az"); _sortDesc.Content = UiStrings.Get("base.sort_za"); _clearTerrain.Content = UiStrings.Get("base.clear_terrain"); _clearAllTerrain.Content = UiStrings.Get("base.clear_all_terrain"); _clearOutsideBases.Content = UiStrings.Get("base.clear_all_terrain_except_bases");
             string? race = (_race.SelectedItem as NpcRaceItem)?.InternalName; _race.ItemsSource = BaseNpcRaces.Items(); _race.SelectedItem = _race.Items.Cast<object?>().OfType<NpcRaceItem>().FirstOrDefault(value => value.InternalName == race);
             NpcWorkerItem? selectedWorker = _worker.SelectedItem as NpcWorkerItem; NpcWorkerItem[] workers = _workers.ToArray(); _workers.Clear(); foreach (NpcWorkerItem worker in workers) _workers.Add(worker); _worker.SelectedItem = selectedWorker;

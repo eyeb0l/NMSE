@@ -394,6 +394,7 @@ public class AppConfig
 
         try
         {
+            Directory.CreateDirectory(Path.GetDirectoryName(_configPath)!);
             var obj = new JsonObject();
             foreach (var kvp in _properties.OrderBy(k => k.Key))
                 obj.Add(kvp.Key, kvp.Value);

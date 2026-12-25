@@ -51,7 +51,14 @@ public sealed class Cosmos705PortTests
         string before = player.ToString();
         var panel = new HotkeysPanel(); panel.LoadData(player); panel.ApplyUiLocalisation();
         Assert.Equal(before, player.ToString());
-        Assert.Equal("FutureAction", Field<ComboBox[,]>(panel, "_actions")[0, 0].SelectedItem!.ToString());
+        var actions = Field<ComboBox[,]>(panel, "_actions");
+        Assert.Equal($"{UiStrings.Get("common.unknown")} (FutureAction)", actions[0, 0].SelectedItem!.ToString());
+        Assert.False(Field<Button[,]>(panel, "_parameters")[0, 0].IsEnabled);
+        actions[0, 1].SelectedIndex = 63;
+        var keys = player.GetArray("HotActions")!.GetObject(0).GetArray("KeyActions")!;
+        Assert.Equal("ShipEject", keys.GetObject(1).GetObject("Action")!.GetString("QuickMenuActions"));
+        Assert.Equal("FutureAction", keys.GetObject(0).GetObject("Action")!.GetString("QuickMenuActions"));
+        Assert.Equal(42, keys.GetObject(0).GetInt("Number"));
     }
 
     [AvaloniaFact]

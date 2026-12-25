@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using Avalonia.Media.Imaging;
+using NMSE.Core.Utilities;
 using NMSE.Data;
 using NMSE.Models;
 
@@ -155,8 +156,8 @@ public sealed class CatalogueFishRow : INotifyPropertyChanged
         get => _largestCatch;
         set
         {
-            if (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out _)) return;
-            Set(ref _largestCatch, value);
+            if (NumericParseHelper.TryParseJsonNumber(value, out _, out string jsonText))
+                Set(ref _largestCatch, jsonText);
         }
     }
 
